@@ -20,19 +20,6 @@
   .logo .dot { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #b28bff); box-shadow: 0 0 14px var(--accent); }
   .logo .subtitle { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; }
   
-  /* Стили для зоны перетаскивания */
-  .dropzone {
-    border: 2px dashed var(--border); border-radius: var(--radius);
-    padding: 20px 14px; text-align: center; cursor: pointer;
-    transition: .2s; background: var(--panel-2);
-  }
-  .dropzone:hover, .dropzone.drag {
-    border-color: var(--accent); background: rgba(91,140,255,.08);
-  }
-  .dropzone .icon { font-size: 28px; margin-bottom: 8px; }
-  .dropzone .title { font-size: 14px; font-weight: 600; }
-  .dropzone .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-
   .model-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; transition: .15s; }
   .model-item:hover { border-color: var(--border); background: #252b36; }
   .model-item.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
@@ -64,16 +51,11 @@
       <span class="subtitle">3D музей школы</span>
     </div>
 
-    <!-- Зона перетаскивания папки -->
-    <div class="dropzone" id="dropzone">
-      <div class="icon">📁</div>
-      <div class="title">Перетащи папку сюда</div>
-      <div class="sub">Возьми папку <b>models</b> в проводнике и перетащи прямо сюда. Сайт сам найдет все .glb файлы.</div>
-    </div>
-
     <div>
       <div class="section-label"><span>Экспонаты</span><span class="count" id="count">0</span></div>
-      <div class="list" id="list"></div>
+      <div class="list" id="list">
+        <div style="font-size:13px; color:var(--muted); text-align:center; padding:20px 0;">Загрузка...</div>
+      </div>
     </div>
   </aside>
 
@@ -82,10 +64,9 @@
     <div class="toolbar">
       <button class="tool-btn" id="centerBtn">🔍 В центр</button>
       <button class="tool-btn" id="rotateBtn">🔄 Вращение</button>
-      <button class="tool-btn" id="clearBtn" style="color: var(--danger);">🗑 Очистить</button>
     </div>
     <div class="hint">ЛКМ — вращать · колесо — зум · ПКМ — двигать</div>
-    <div class="overlay" id="overlay"><div class="spinner"></div></div>
+    <div class="overlay show" id="overlay"><div class="spinner"></div></div>
   </main>
 </div>
 
@@ -103,11 +84,16 @@
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+  // ВПИШИ СЮДА ТОЧНЫЕ НАЗВАНИЯ СВОИХ ФАЙЛОВ ИЗ ПАПКИ MODELS
+  const MY_MODELS = [
+    { file: "mataarchakh.glb", name: "Матаарчах" },
+    { file: "vef-spidola_1962.glb", name: "Радиоприемник ВЭФ" }
+  ];
+
   const viewerEl = document.getElementById('viewer');
   const listEl = document.getElementById('list');
   const countEl = document.getElementById('count');
   const overlay = document.getElementById('overlay');
-  const dropzone = document.getElementById('dropzone');
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f1115);
@@ -138,108 +124,50 @@
   let current = null;
   let autoRotate = true;
 
-  // --- Управление ---
   document.getElementById('centerBtn').addEventListener('click', () => { if (current) focusOnModel(current.object); });
   const rotateBtn = document.getElementById('rotateBtn');
   rotateBtn.style.color = 'var(--accent)';
   rotateBtn.addEventListener('click', () => { autoRotate = !autoRotate; rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; });
-  
-  document.getElementById('clearBtn').addEventListener('click', () => {
-    if(confirm('Очистить список моделей?')) {
-      models.forEach(m => { if(m.url) URL.revokeObjectURL(m.url); scene.remove(m.object); });
-      models = []; listEl.innerHTML = ''; countEl.textContent = '0'; current = null;
-      camera.position.set(0, 0, 0);
-    }
-  });
 
-  // --- ЛОГИКА ПЕРЕТАСКИВАНИЯ (DRAG & DROP) ---
-  ['dragenter', 'dragover'].forEach(ev => 
-    dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); })
-  );
-  ['dragleave', 'drop'].forEach(ev => 
-    dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); })
-  );
+  function loadModels() {
+    listEl.innerHTML = ''; 
+    if (MY_MODELS.length === 0) { overlay.classList.remove('show'); return; }
 
-  dropzone.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    const items = e.dataTransfer.items;
-    if (!items) return;
+    let loadedCount = 0;
 
-    let filesToLoad = [];
-
-    // Функция для рекурсивного поиска файлов (если закинули папку целиком)
-    async function getFilesFromEntry(entry) {
-      if (entry.isFile) {
-        return new Promise((resolve) => {
-          entry.file((file) => resolve(file));
-        });
-      } else if (entry.isDirectory) {
-        const dirReader = entry.createReader();
-        return new Promise((resolve) => {
-          dirReader.readEntries(async (entries) => {
-            let files = [];
-            for (let i = 0; i < entries.length; i++) {
-              const subFiles = await getFilesFromEntry(entries[i]);
-              if (Array.isArray(subFiles)) files.push(...subFiles);
-              else files.push(subFiles);
-            }
-            resolve(files);
-          });
-        });
-      }
-    }
-
-    // Собираем все файлы из того, что перетащили
-    for (let i = 0; i < items.length; i++) {
-      const entry = items[i].webkitGetAsEntry();
-      if (entry) {
-        const res = await getFilesFromEntry(entry);
-        if (Array.isArray(res)) filesToLoad.push(...res);
-        else filesToLoad.push(res);
-      }
-    }
-
-    // Фильтруем только 3D-модели
-    const validFiles = filesToLoad.filter(f => f && /\.(glb|gltf)$/i.test(f.name));
-    
-    if (validFiles.length === 0) {
-      alert("В этой папке не найдено файлов .glb или .gltf!");
-      return;
-    }
-
-    // Очищаем старые
-    models.forEach(m => { if(m.url) URL.revokeObjectURL(m.url); scene.remove(m.object); });
-    models = []; listEl.innerHTML = ''; current = null;
-
-    overlay.classList.add('show');
-
-    // Загружаем все найденные модели по очереди
-    for (const file of validFiles) {
-      const url = URL.createObjectURL(file);
-      await loadModelFromUrl(file.name, url);
-    }
-
-    overlay.classList.remove('show');
-  });
-
-  function loadModelFromUrl(name, url) {
-    return new Promise((resolve) => {
+    MY_MODELS.forEach(item => {
+      // Сайт берет файлы из папки models
+      const url = 'models/' + item.file; 
+      
       loader.load(url, 
         (gltf) => {
           const obj = gltf.scene;
+          // Отключаем встроенные камеры и свет
           obj.traverse(n => { if (n.isCamera || n.isLight) n.visible = false; });
           
-          const model = { name: name, url: url, object: obj };
+          // ПРИНУДИТЕЛЬНО ЦЕНТРИРУЕМ МОДЕЛЬ
+          const box = new THREE.Box3().setFromObject(obj);
+          const center = box.getCenter(new THREE.Vector3());
+          obj.position.sub(center); // Сдвигаем модель так, чтобы её центр был в нулях (0,0,0)
+
+          const model = { name: item.name, url: url, object: obj };
           models.push(model);
           addToList(model);
           
           if (!current) showModel(model);
-          resolve();
+          
+          loadedCount++;
+          if (loadedCount === MY_MODELS.length) overlay.classList.remove('show');
         },
         undefined,
         (err) => {
-          console.error("Ошибка загрузки: " + name, err);
-          resolve();
+          console.error("Ошибка загрузки: " + item.file, err);
+          const div = document.createElement('div');
+          div.className = 'model-item';
+          div.innerHTML = `<div class="thumb" style="background:var(--danger)">!</div><div class="meta"><div class="name" style="color:var(--danger)">${item.name} (ошибка)</div></div>`;
+          listEl.appendChild(div);
+          loadedCount++;
+          if (loadedCount === MY_MODELS.length) overlay.classList.remove('show');
         }
       );
     });
@@ -248,11 +176,13 @@
   function focusOnModel(obj) {
     const box = new THREE.Box3().setFromObject(obj);
     const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
+    
+    // Так как мы сдвинули модель в центр (0,0,0), камера смотрит ровно в центр
     const maxSize = Math.max(size.x, size.y, size.z);
-    const distance = maxSize * 2.5;
-    camera.position.set(center.x + distance, center.y + distance * 0.5, center.z + distance);
-    controls.target.copy(center);
+    const distance = maxSize * 2.5; 
+
+    camera.position.set(distance, distance * 0.7, distance);
+    controls.target.set(0, 0, 0);
     controls.update();
   }
 
@@ -289,6 +219,9 @@
     controls.update();
     renderer.render(scene, camera);
   })();
+
+  // Запускаем загрузку
+  loadModels();
 </script>
 </body>
 </html>
