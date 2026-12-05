@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>МАОУ ХСОШ — 3D Модели</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1f242d;
+    --border: #2a303b; --text: #e7ecf3; --muted: #8b95a7;
+    --accent: #5b8cff; --accent-2: #7aa2ff; --danger: #ff5b6e;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+  .app { display: flex; height: 100vh; }
+  .sidebar { width: 320px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 18px; gap: 16px; overflow-y: auto; }
+  .logo { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .logo .title-wrap { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
+  .logo .dot { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #b28bff); box-shadow: 0 0 14px var(--accent); }
+  .logo .subtitle { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; }
+  
+  /* Стили для зоны перетаскивания */
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    padding: 20px 14px; text-align: center; cursor: pointer;
+    transition: .2s; background: var(--panel-2);
+  }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--accent); background: rgba(91,140,255,.08);
+  }
+  .dropzone .icon { font-size: 28px; margin-bottom: 8px; }
+  .dropzone .title { font-size: 14px; font-weight: 600; }
+  .dropzone .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .model-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; transition: .15s; }
+  .model-item:hover { border-color: var(--border); background: #252b36; }
+  .model-item.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
+  .model-item .thumb { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2a303b, #3a4250); display: grid; place-items: center; font-size: 15px; }
+  .model-item.active .thumb { background: linear-gradient(135deg, var(--accent), #b28bff); }
+  .model-item .meta { min-width: 0; flex: 1; }
+  .model-item .name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  
+  .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
+  .count { background: var(--panel-2); border-radius: 20px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .viewer-wrap { flex: 1; position: relative; }
+  #viewer { width: 100%; height: 100%; }
+  .toolbar { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 5; }
+  .tool-btn { background: rgba(23,26,33,.85); border: 1px solid var(--border); color: var(--text); padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px); transition: .2s; }
+  .tool-btn:hover { border-color: var(--accent); color: var(--accent-2); }
+  .hint { position: absolute; bottom: 14px; left: 16px; font-size: 12px; color: var(--muted); background: rgba(23,26,33,.7); padding: 6px 12px; border-radius: 8px; backdrop-filter: blur(8px); pointer-events: none; }
+  .overlay { position: absolute; inset: 0; display: none; place-items: center; z-index: 10; background: rgba(15,17,21,.6); backdrop-filter: blur(4px); }
+  .overlay.show { display: grid; }
+  .spinner { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="title-wrap"><span class="dot"></span> МАОУ ХСОШ</div>
+      <span class="subtitle">3D музей школы</span>
+    </div>
+
+    <!-- Зона перетаскивания папки -->
+    <div class="dropzone" id="dropzone">
+      <div class="icon">📁</div>
+      <div class="title">Перетащи папку сюда</div>
+      <div class="sub">Возьми папку <b>models</b> в проводнике и перетащи прямо сюда. Сайт сам найдет все .glb файлы.</div>
+    </div>
+
+    <div>
+      <div class="section-label"><span>Экспонаты</span><span class="count" id="count">0</span></div>
+      <div class="list" id="list"></div>
+    </div>
+  </aside>
+
+  <main class="viewer-wrap">
+    <div id="viewer"></div>
+    <div class="toolbar">
+      <button class="tool-btn" id="centerBtn">🔍 В центр</button>
+      <button class="tool-btn" id="rotateBtn">🔄 Вращение</button>
+      <button class="tool-btn" id="clearBtn" style="color: var(--danger);">🗑 Очистить</button>
+    </div>
+    <div class="hint">ЛКМ — вращать · колесо — зум · ПКМ — двигать</div>
+    <div class="overlay" id="overlay"><div class="spinner"></div></div>
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+  const viewerEl = document.getElementById('viewer');
+  const listEl = document.getElementById('list');
+  const countEl = document.getElementById('count');
+  const overlay = document.getElementById('overlay');
+  const dropzone = document.getElementById('dropzone');
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0f1115);
+  scene.fog = new THREE.FogExp2(0x0f1115, 0.02); 
+
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
+  
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  viewerEl.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.minDistance = 0.01;
+  controls.maxDistance = 5000;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 1.4));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(5, 10, 7); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x88aaff, 0.8); fill.position.set(-6, -3, -5); scene.add(fill);
+
+  const grid = new THREE.GridHelper(200, 200, 0x4a5568, 0x2a303b); 
+  grid.position.y = -0.5;
+  scene.add(grid);
+
+  const loader = new GLTFLoader();
+  let models = [];
+  let current = null;
+  let autoRotate = true;
+
+  // --- Управление ---
+  document.getElementById('centerBtn').addEventListener('click', () => { if (current) focusOnModel(current.object); });
+  const rotateBtn = document.getElementById('rotateBtn');
+  rotateBtn.style.color = 'var(--accent)';
+  rotateBtn.addEventListener('click', () => { autoRotate = !autoRotate; rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; });
+  
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    if(confirm('Очистить список моделей?')) {
+      models.forEach(m => { if(m.url) URL.revokeObjectURL(m.url); scene.remove(m.object); });
+      models = []; listEl.innerHTML = ''; countEl.textContent = '0'; current = null;
+      camera.position.set(0, 0, 0);
+    }
+  });
+
+  // --- ЛОГИКА ПЕРЕТАСКИВАНИЯ (DRAG & DROP) ---
+  ['dragenter', 'dragover'].forEach(ev => 
+    dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); })
+  );
+  ['dragleave', 'drop'].forEach(ev => 
+    dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); })
+  );
+
+  dropzone.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const items = e.dataTransfer.items;
+    if (!items) return;
+
+    let filesToLoad = [];
+
+    // Функция для рекурсивного поиска файлов (если закинули папку целиком)
+    async function getFilesFromEntry(entry) {
+      if (entry.isFile) {
+        return new Promise((resolve) => {
+          entry.file((file) => resolve(file));
+        });
+      } else if (entry.isDirectory) {
+        const dirReader = entry.createReader();
+        return new Promise((resolve) => {
+          dirReader.readEntries(async (entries) => {
+            let files = [];
+            for (let i = 0; i < entries.length; i++) {
+              const subFiles = await getFilesFromEntry(entries[i]);
+              if (Array.isArray(subFiles)) files.push(...subFiles);
+              else files.push(subFiles);
+            }
+            resolve(files);
+          });
+        });
+      }
+    }
+
+    // Собираем все файлы из того, что перетащили
+    for (let i = 0; i < items.length; i++) {
+      const entry = items[i].webkitGetAsEntry();
+      if (entry) {
+        const res = await getFilesFromEntry(entry);
+        if (Array.isArray(res)) filesToLoad.push(...res);
+        else filesToLoad.push(res);
+      }
+    }
+
+    // Фильтруем только 3D-модели
+    const validFiles = filesToLoad.filter(f => f && /\.(glb|gltf)$/i.test(f.name));
+    
+    if (validFiles.length === 0) {
+      alert("В этой папке не найдено файлов .glb или .gltf!");
+      return;
+    }
+
+    // Очищаем старые
+    models.forEach(m => { if(m.url) URL.revokeObjectURL(m.url); scene.remove(m.object); });
+    models = []; listEl.innerHTML = ''; current = null;
+
+    overlay.classList.add('show');
+
+    // Загружаем все найденные модели по очереди
+    for (const file of validFiles) {
+      const url = URL.createObjectURL(file);
+      await loadModelFromUrl(file.name, url);
+    }
+
+    overlay.classList.remove('show');
+  });
+
+  function loadModelFromUrl(name, url) {
+    return new Promise((resolve) => {
+      loader.load(url, 
+        (gltf) => {
+          const obj = gltf.scene;
+          obj.traverse(n => { if (n.isCamera || n.isLight) n.visible = false; });
+          
+          const model = { name: name, url: url, object: obj };
+          models.push(model);
+          addToList(model);
+          
+          if (!current) showModel(model);
+          resolve();
+        },
+        undefined,
+        (err) => {
+          console.error("Ошибка загрузки: " + name, err);
+          resolve();
+        }
+      );
+    });
+  }
+
+  function focusOnModel(obj) {
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxSize = Math.max(size.x, size.y, size.z);
+    const distance = maxSize * 2.5;
+    camera.position.set(center.x + distance, center.y + distance * 0.5, center.z + distance);
+    controls.target.copy(center);
+    controls.update();
+  }
+
+  function addToList(model) {
+    const div = document.createElement('div');
+    div.className = 'model-item';
+    div.innerHTML = `<div class="thumb">📦</div><div class="meta"><div class="name" title="${model.name}">${model.name}</div></div>`;
+    div.addEventListener('click', () => showModel(model));
+    model.el = div;
+    listEl.appendChild(div);
+    countEl.textContent = models.length;
+  }
+
+  function showModel(model) {
+    if (current) scene.remove(current.object);
+    current = model;
+    scene.add(model.object);
+    models.forEach(m => m.el.classList.toggle('active', m === model));
+    focusOnModel(model.object);
+  }
+
+  function resize() {
+    const w = viewerEl.clientWidth, h = viewerEl.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(viewerEl);
+  resize();
+
+  (function animate() {
+    requestAnimationFrame(animate);
+    if (current && autoRotate) current.object.rotation.y += 0.005;
+    controls.update();
+    renderer.render(scene, camera);
+  })();
+</script>
+</body>
+</html>
