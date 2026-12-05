@@ -139,31 +139,25 @@
         (gltf) => {
           const obj = gltf.scene;
           
-          obj.traverse(n => { 
-            if (n.isCamera || n.isLight) n.visible = false; 
-          });
+          // Отключаем встроенные камеры и свет
+          obj.traverse(n => { if (n.isCamera || n.isLight) n.visible = false; });
           
-          // --- УМНЫЙ ЦЕНТР ---
-          // 1. Создаем временную группу, чтобы не сломать саму модель
+          // --- МАГИЯ ТУТ ---
+          const box = new THREE.Box3().setFromObject(obj);
+          const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3()).length() || 1; // Длина диагонали
+
+          // 1. Центрируем модель
+          obj.position.sub(center);
+          
+          // 2. Принудительно масштабируем её до размера "3" (как мы делали в самом первом коде)
+          // Если модель была гигантской — она уменьшится. Если микроскопической — увеличится.
+          const scale = 3 / size;
+          obj.scale.setScalar(scale);
+
+          // Заворачиваем в группу для правильного вращения
           const group = new THREE.Group();
           group.add(obj);
-          
-          // 2. Считаем реальный размер ТОЛЬКО видимых объектов (мешей)
-          const box = new THREE.Box3();
-          obj.traverse(n => {
-            if (n.isMesh) {
-              const meshBox = new THREE.Box3().setFromObject(n);
-              box.union(meshBox);
-            }
-          });
-
-          // Если видимых мешей нет, берем вообще всё
-          if (box.isEmpty()) box.setFromObject(obj);
-
-          const center = box.getCenter(new THREE.Vector3());
-          
-          // 3. Сдвигаем группу так, чтобы центр был в нулях
-          group.position.sub(center);
 
           const model = { name: item.name, url: url, object: group };
           models.push(model);
@@ -189,15 +183,9 @@
   }
 
   function focusOnModel(obj) {
-    // Считаем размер текущей группы
-    const box = new THREE.Box3().setFromObject(obj);
-    const size = box.getSize(new THREE.Vector3());
-    const maxSize = Math.max(size.x, size.y, size.z);
-    
-    // Если размер нулевой (модель пустая), ставим дистанцию по умолчанию
-    const distance = (maxSize > 0 ? maxSize : 5) * 2.5; 
-
-    camera.position.set(distance, distance * 0.7, distance);
+    // Так как мы принудительно сделали размер модели = 3, 
+    // камера просто отъезжает на фиксированное расстояние (например, 5)
+    camera.position.set(5, 3.5, 5);
     controls.target.set(0, 0, 0);
     controls.update();
   }
@@ -231,7 +219,6 @@
 
   (function animate() {
     requestAnimationFrame(animate);
-    // Вращаем не саму модель, а контейнер, чтобы не сбить центр
     if (current && autoRotate) current.object.rotation.y += 0.005;
     controls.update();
     renderer.render(scene, camera);
