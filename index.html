@@ -98,7 +98,7 @@
   scene.background = new THREE.Color(0x0f1115);
   scene.fog = new THREE.FogExp2(0x0f1115, 0.02); 
 
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100000);
   
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -108,7 +108,7 @@
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.minDistance = 0.1;
-  controls.maxDistance = 1000;
+  controls.maxDistance = 50000; // ОГРОМНЫЙ лимит, чтобы можно было отъехать от любой модели
 
   scene.add(new THREE.AmbientLight(0xffffff, 1.5));
   const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(5, 10, 7); scene.add(key);
@@ -138,20 +138,9 @@
       loader.load(url, 
         (gltf) => {
           const obj = gltf.scene;
-          obj.traverse(n => { if (n.isCamera || n.isLight) n.visible = false; });
+          // НИЧЕГО НЕ ОТКЛЮЧАЕМ И НЕ МАСШТАБИРУЕМ
           
-          // ЖЕСТКИЙ ЦЕНТР
-          const box = new THREE.Box3().setFromObject(obj);
-          const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3()).length() || 1;
-          
-          obj.position.sub(center);
-          obj.scale.setScalar(3 / size);
-
-          const group = new THREE.Group();
-          group.add(obj);
-
-          const model = { name: item.name, url: url, object: group };
+          const model = { name: item.name, url: url, object: obj };
           models.push(model);
           addToList(model);
           if (!current) showModel(model);
@@ -174,8 +163,15 @@
   }
 
   function focusOnModel(obj) {
-    // Ставим камеру на фиксированное расстояние, так как модель отмасштабирована до 3
-    camera.position.set(4.5, 3, 4.5);
+    // Считаем реальный размер того, что загрузилось
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = box.getSize(new THREE.Vector3()).length();
+    
+    // Если размер огромный, камера отлетит на огромное расстояние (в 3 раза больше размера)
+    // Если размер микроскопический, камера подлетит близко.
+    const dist = size > 0 ? size * 2 : 100; 
+    
+    camera.position.set(dist, dist * 0.6, dist);
     controls.target.set(0, 0, 0);
     controls.update();
   }
@@ -209,6 +205,7 @@
 
   (function animate() {
     requestAnimationFrame(animate);
+    // Вращаем модель вокруг своей оси
     if (current && autoRotate) current.object.rotation.y += 0.005;
     controls.update();
     renderer.render(scene, camera);
