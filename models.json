@@ -1,5 +1,4 @@
 [
   { "file": "mataarchakh.glb", "name": "Матаарчах" },
-  { "file": "uaz3d.glb", "name": "УАЗ (3D модель)" },
-  { "file": "vef-spidola_1962.glb", "name": "Радиоприемник ВЭФ-Спидола" }
+  { "file": "scene.gltf", "name": "Радиоприемник ВЭФ" }
 ]
