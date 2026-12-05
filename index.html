@@ -110,7 +110,6 @@
   
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f1115);
-  // Туман оставил, чтобы фон красиво затемнялся
   scene.fog = new THREE.FogExp2(0x0f1115, 0.01); 
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
@@ -133,7 +132,7 @@
   const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(5, 10, 7); scene.add(key);
   const fill = new THREE.DirectionalLight(0x88aaff, 1.0); fill.position.set(-6, -3, -5); scene.add(fill);
 
-  // СЕТКУ УБРАЛИ (закомментирована или удалена)
+  // Сетку убрали окончательно
 
   const loader = new GLTFLoader();
   let models = [];
@@ -178,17 +177,24 @@
       
       loader.load(url, 
         (gltf) => {
+          // СОЗДАЕМ КОНТЕЙНЕР
+          const wrapper = new THREE.Group();
           const obj = gltf.scene;
-          
-          // Центрируем и масштабируем (простой, надежный способ из первых кодов)
+          wrapper.add(obj);
+
+          // Считаем размеры ИСХОДНОЙ модели
           const box = new THREE.Box3().setFromObject(obj);
           const center = box.getCenter(new THREE.Vector3());
           const size = box.getSize(new THREE.Vector3()).length() || 1;
           
-          obj.position.sub(center); // Сдвигаем в ноль
-          obj.scale.setScalar(2 / size); // Масштабируем
+          // Сдвигаем САМУ МОДЕЛЬ внутри контейнера ровно на ее центр
+          obj.position.copy(center).multiplyScalar(-1); 
+          
+          // Масштабируем контейнер, чтобы модель была нужного размера
+          const scale = 2 / size;
+          wrapper.scale.setScalar(scale);
 
-          const model = { name: item.name, url: url, object: obj };
+          const model = { name: item.name, url: url, object: wrapper };
           models.push(model);
 
           const div = document.createElement('div');
@@ -229,7 +235,6 @@
   }
 
   function resetToFirstCamera() {
-    // Координаты из самого первого кода
     camera.position.set(2.5, 2.5, 3.5); 
     orbitControls.target.set(0, 0, 0);
     orbitControls.update();
