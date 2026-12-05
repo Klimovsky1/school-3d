@@ -21,7 +21,6 @@
   .logo .subtitle { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; }
   
   .model-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; transition: .15s; }
-  .model-item:hover { border-color: var(--border); background: #252b36; }
   .model-item.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
   .model-item .thumb { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2a303b, #3a4250); display: grid; place-items: center; font-size: 15px; }
   .model-item.active .thumb { background: linear-gradient(135deg, var(--accent), #b28bff); }
@@ -33,9 +32,11 @@
   .list { display: flex; flex-direction: column; gap: 8px; }
   .viewer-wrap { flex: 1; position: relative; }
   #viewer { width: 100%; height: 100%; }
-  .toolbar { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 5; }
+  
+  .toolbar { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 5; flex-wrap: wrap; justify-content: flex-end; }
   .tool-btn { background: rgba(23,26,33,.85); border: 1px solid var(--border); color: var(--text); padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px); transition: .2s; }
-  .tool-btn:hover { border-color: var(--accent); color: var(--accent-2); }
+  .tool-btn:hover, .tool-btn.active { border-color: var(--accent); color: var(--accent-2); background: rgba(91,140,255,.2); }
+  
   .hint { position: absolute; bottom: 14px; left: 16px; font-size: 12px; color: var(--muted); background: rgba(23,26,33,.7); padding: 6px 12px; border-radius: 8px; backdrop-filter: blur(8px); pointer-events: none; }
   .overlay { position: absolute; inset: 0; display: none; place-items: center; z-index: 10; background: rgba(15,17,21,.6); backdrop-filter: blur(4px); }
   .overlay.show { display: grid; }
@@ -50,22 +51,21 @@
       <div class="title-wrap"><span class="dot"></span> МАОУ ХСОШ</div>
       <span class="subtitle">3D музей школы</span>
     </div>
-
     <div>
       <div class="section-label"><span>Экспонаты</span><span class="count" id="count">0</span></div>
-      <div class="list" id="list">
-        <div style="font-size:13px; color:var(--muted); text-align:center; padding:20px 0;">Загрузка...</div>
-      </div>
+      <div class="list" id="list"><div style="font-size:13px; color:var(--muted); text-align:center; padding:20px 0;">Загрузка...</div></div>
     </div>
   </aside>
 
   <main class="viewer-wrap">
     <div id="viewer"></div>
     <div class="toolbar">
+      <!-- Кнопка переключения режимов -->
+      <button class="tool-btn" id="modeBtn">🕹 Свободная камера</button>
       <button class="tool-btn" id="centerBtn">🔍 В центр</button>
       <button class="tool-btn" id="rotateBtn">🔄 Вращение</button>
     </div>
-    <div class="hint">ЛКМ — вращать · колесо — зум · ПКМ — двигать</div>
+    <div class="hint" id="hintText">ЛКМ — вращать · колесо — зум · ПКМ — двигать</div>
     <div class="overlay show" id="overlay"><div class="spinner"></div></div>
   </main>
 </div>
@@ -83,11 +83,13 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
   const viewerEl = document.getElementById('viewer');
   const listEl = document.getElementById('list');
   const countEl = document.getElementById('count');
   const overlay = document.getElementById('overlay');
+  const hintText = document.getElementById('hintText');
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f1115);
@@ -100,11 +102,16 @@
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   viewerEl.appendChild(renderer.domElement);
 
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
-  controls.minDistance = 0.1;
-  controls.maxDistance = 5000;
+  // --- ДВА РЕЖИМА КАМЕРЫ ---
+  // 1. Обычный (Орбита) - как в самом первом коде
+  const orbitControls = new OrbitControls(camera, renderer.domElement);
+  orbitControls.enableDamping = true;
+  orbitControls.dampingFactor = 0.08;
+  
+  // 2. Свободный полет (FPS)
+  const fpsControls = new PointerLockControls(camera, renderer.domElement);
+  
+  let currentMode = 'orbit'; // 'orbit' или 'fps'
 
   scene.add(new THREE.AmbientLight(0xffffff, 1.5));
   const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(5, 10, 7); scene.add(key);
@@ -116,23 +123,59 @@
 
   const loader = new GLTFLoader();
   let current = null;
-  let autoRotate = true;
+  let autoRotate = false; // По умолчанию выключим, чтобы не мешало осматривать
 
-  document.getElementById('centerBtn').addEventListener('click', () => { if (current) focusOnModel(current.object); });
+  const modeBtn = document.getElementById('modeBtn');
+  const centerBtn = document.getElementById('centerBtn');
   const rotateBtn = document.getElementById('rotateBtn');
-  rotateBtn.style.color = 'var(--accent)';
-  rotateBtn.addEventListener('click', () => { autoRotate = !autoRotate; rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; });
 
+  // --- ЛОГИКА ПЕРЕКЛЮЧЕНИЯ РЕЖИМОВ ---
+  modeBtn.addEventListener('click', () => {
+    if (currentMode === 'orbit') {
+      // Включаем FPS
+      currentMode = 'fps';
+      orbitControls.enabled = false;
+      fpsControls.lock();
+      modeBtn.textContent = '🕹 Режим осмотра';
+      modeBtn.classList.add('active');
+      hintText.innerHTML = 'WASD — двигаться · Мышь — смотреть · Пробел/Shift — вверх/вниз · ESC — выйти';
+    } else {
+      // Возвращаем орбиту
+      currentMode = 'orbit';
+      fpsControls.unlock();
+      orbitControls.enabled = true;
+      modeBtn.textContent = '🕹 Свободная камера';
+      modeBtn.classList.remove('active');
+      hintText.innerHTML = 'ЛКМ — вращать · колесо — зум · ПКМ — двигать';
+      focusOnModel(current.object); // Возвращаем камеру на место
+    }
+  });
+
+  // Если вышли из FPS через ESC
+  fpsControls.addEventListener('unlock', () => {
+    if (currentMode === 'fps') {
+      modeBtn.click(); // Имитируем нажатие кнопки для возврата в орбиту
+    }
+  });
+
+  centerBtn.addEventListener('click', () => { if (current && currentMode === 'orbit') focusOnModel(current.object); });
+  
+  rotateBtn.style.color = 'var(--muted)';
+  rotateBtn.addEventListener('click', () => { 
+    autoRotate = !autoRotate; 
+    rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; 
+  });
+
+  // --- ЗАГРУЗКА МОДЕЛИ ---
   const url = 'models/mataarchakh.glb'; 
   loader.load(url, 
     (gltf) => {
       const obj = gltf.scene;
       
-      // Делаем модель чуть меньше (размер 2 вместо 3), чтобы было больше воздуха
+      // Масштабируем
       const box = new THREE.Box3().setFromObject(obj);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3()).length() || 1;
-      
       obj.position.sub(center);
       obj.scale.setScalar(2 / size);
 
@@ -146,7 +189,9 @@
       countEl.textContent = '1';
 
       scene.add(obj);
-      focusOnModel(obj);
+      
+      // ВЫЗЫВАЕМ ПЕРВОНАЧАЛЬНУЮ НАСТРОЙКУ КАМЕРЫ
+      resetToFirstCamera();
       
       overlay.classList.remove('show');
     },
@@ -158,18 +203,16 @@
     }
   );
 
-  // --- ВОТ ТУТ КРАСИВАЯ КАМЕРА КАК В САМОМ НАЧАЛЕ ---
-  function focusOnModel(obj) {
-    // Ставим камеру сверху-справа-спереди
-    camera.position.set(3, 2.5, 4); 
-    
-    // Смотрим ровно в центр (0,0,0)
-    controls.target.set(0, 0, 0);
-    
-    // Чуть поворачиваем саму модель для лучшего ракурса (если нужно)
-    // obj.rotation.y = Math.PI / 4; // Раскомментируй, если хочешь чтобы она стояла боком
+  // --- ФУНКЦИЯ КАМЕРЫ ИЗ САМОГО ПЕРВОГО КОДА ---
+  function resetToFirstCamera() {
+    // Именно эти координаты были в твоем первом коде
+    camera.position.set(2.5, 2.5, 3.5); 
+    orbitControls.target.set(0, 0, 0);
+    orbitControls.update();
+  }
 
-    controls.update();
+  function focusOnModel(obj) {
+    resetToFirstCamera();
   }
 
   function resize() {
@@ -181,10 +224,55 @@
   new ResizeObserver(resize).observe(viewerEl);
   resize();
 
+  // --- АНИМАЦИЯ И ДВИЖЕНИЕ В FPS ---
+  const keys = { w: false, a: false, s: false, d: false, space: false, shift: false };
+  const moveSpeed = 4.0;
+
+  document.addEventListener('keydown', (e) => {
+    if (currentMode === 'fps') {
+      if (e.code === 'KeyW') keys.w = true;
+      if (e.code === 'KeyA') keys.a = true;
+      if (e.code === 'KeyS') keys.s = true;
+      if (e.code === 'KeyD') keys.d = true;
+      if (e.code === 'Space') keys.space = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = true;
+    }
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyW') keys.w = false;
+    if (e.code === 'KeyA') keys.a = false;
+    if (e.code === 'KeyS') keys.s = false;
+    if (e.code === 'KeyD') keys.d = false;
+    if (e.code === 'Space') keys.space = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = false;
+  });
+
+  const clock = new THREE.Clock();
+
   (function animate() {
     requestAnimationFrame(animate);
-    if (current && autoRotate) current.object.rotation.y += 0.005;
-    controls.update();
+    const delta = clock.getDelta();
+
+    if (currentMode === 'orbit') {
+      if (current && autoRotate) current.object.rotation.y += 0.005;
+      orbitControls.update();
+    } else if (currentMode === 'fps') {
+      // Движение в свободном режиме
+      const speed = moveSpeed * delta;
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      
+      const rightDir = new THREE.Vector3().crossVectors(camera.up, camDir).normalize();
+
+      if (keys.w) camera.position.add(camDir.multiplyScalar(speed));
+      if (keys.s) camera.position.add(camDir.multiplyScalar(-speed));
+      if (keys.a) camera.position.add(rightDir.multiplyScalar(-speed));
+      if (keys.d) camera.position.add(rightDir.multiplyScalar(speed));
+      if (keys.space) camera.position.y += speed;
+      if (keys.shift) camera.position.y -= speed;
+    }
+
     renderer.render(scene, camera);
   })();
 </script>
