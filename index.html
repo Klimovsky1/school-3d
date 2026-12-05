@@ -91,6 +91,7 @@
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f1115);
+  scene.fog = new THREE.FogExp2(0x0f1115, 0.02); 
   
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
   
@@ -101,11 +102,13 @@
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.minDistance = 0.01;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 0.1;
   controls.maxDistance = 5000;
 
   scene.add(new THREE.AmbientLight(0xffffff, 1.5));
   const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(5, 10, 7); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x88aaff, 1.0); fill.position.set(-6, -3, -5); scene.add(fill);
 
   const grid = new THREE.GridHelper(200, 200, 0x4a5568, 0x2a303b); 
   grid.position.y = -0.5;
@@ -120,22 +123,21 @@
   rotateBtn.style.color = 'var(--accent)';
   rotateBtn.addEventListener('click', () => { autoRotate = !autoRotate; rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; });
 
-  // Загружаем ОДНУ модель
   const url = 'models/mataarchakh.glb'; 
   loader.load(url, 
     (gltf) => {
       const obj = gltf.scene;
       
+      // Делаем модель чуть меньше (размер 2 вместо 3), чтобы было больше воздуха
       const box = new THREE.Box3().setFromObject(obj);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3()).length() || 1;
       
       obj.position.sub(center);
-      obj.scale.setScalar(3 / size);
+      obj.scale.setScalar(2 / size);
 
       current = { name: "Матаарчах", object: obj };
       
-      // Добавляем в список
       const div = document.createElement('div');
       div.className = 'model-item active';
       div.innerHTML = `<div class="thumb">📦</div><div class="meta"><div class="name">Матаарчах</div></div>`;
@@ -143,7 +145,6 @@
       listEl.appendChild(div);
       countEl.textContent = '1';
 
-      // Показываем на сцене
       scene.add(obj);
       focusOnModel(obj);
       
@@ -157,10 +158,17 @@
     }
   );
 
+  // --- ВОТ ТУТ КРАСИВАЯ КАМЕРА КАК В САМОМ НАЧАЛЕ ---
   function focusOnModel(obj) {
-    // Идеальное расстояние для модели размером 3
-    camera.position.set(6, 4, 6);
+    // Ставим камеру сверху-справа-спереди
+    camera.position.set(3, 2.5, 4); 
+    
+    // Смотрим ровно в центр (0,0,0)
     controls.target.set(0, 0, 0);
+    
+    // Чуть поворачиваем саму модель для лучшего ракурса (если нужно)
+    // obj.rotation.y = Math.PI / 4; // Раскомментируй, если хочешь чтобы она стояла боком
+
     controls.update();
   }
 
