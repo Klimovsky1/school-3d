@@ -5,12 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>МАОУ ХСОШ — 3D Модели</title>
 <style>
-  :root {
-    --bg: #0f1115; --panel: #171a21; --panel-2: #1f242d;
-    --border: #2a303b; --text: #e7ecf3; --muted: #8b95a7;
-    --accent: #5b8cff; --accent-2: #7aa2ff; --danger: #ff5b6e;
-    --radius: 12px;
-  }
+  :root { --bg: #0f1115; --panel: #171a21; --panel-2: #1f242d; --border: #2a303b; --text: #e7ecf3; --muted: #8b95a7; --accent: #5b8cff; --accent-2: #7aa2ff; --danger: #ff5b6e; --radius: 12px; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
   .app { display: flex; height: 100vh; }
@@ -19,7 +14,6 @@
   .logo .title-wrap { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
   .logo .dot { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #b28bff); box-shadow: 0 0 14px var(--accent); }
   .logo .subtitle { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; }
-  
   .model-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; transition: .15s; }
   .model-item:hover { border-color: var(--border); background: #252b36; }
   .model-item.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
@@ -27,7 +21,6 @@
   .model-item.active .thumb { background: linear-gradient(135deg, var(--accent), #b28bff); }
   .model-item .meta { min-width: 0; flex: 1; }
   .model-item .name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  
   .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
   .count { background: var(--panel-2); border-radius: 20px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
   .list { display: flex; flex-direction: column; gap: 8px; }
@@ -50,12 +43,9 @@
       <div class="title-wrap"><span class="dot"></span> МАОУ ХСОШ</div>
       <span class="subtitle">3D музей школы</span>
     </div>
-
     <div>
       <div class="section-label"><span>Экспонаты</span><span class="count" id="count">0</span></div>
-      <div class="list" id="list">
-        <div style="font-size:13px; color:var(--muted); text-align:center; padding:20px 0;">Загрузка...</div>
-      </div>
+      <div class="list" id="list"><div style="font-size:13px; color:var(--muted); text-align:center; padding:20px 0;">Загрузка...</div></div>
     </div>
   </aside>
 
@@ -84,9 +74,10 @@
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+  // ВАЖНО: ТУТ МЫ УКАЗЫВАЕМ НОВЫЙ ФАЙЛ radio.glb
   const MY_MODELS = [
     { file: "mataarchakh.glb", name: "Матаарчах" },
-    { file: "vef-spidola_1962.glb", name: "Радиоприемник ВЭФ" }
+    { file: "radio.glb", name: "Радиоприемник ВЭФ" }
   ];
 
   const viewerEl = document.getElementById('viewer');
@@ -97,7 +88,6 @@
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f1115);
   scene.fog = new THREE.FogExp2(0x0f1115, 0.02); 
-
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
   
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -138,31 +128,23 @@
       loader.load(url, 
         (gltf) => {
           const obj = gltf.scene;
-          
-          // Отключаем встроенные камеры и свет
           obj.traverse(n => { if (n.isCamera || n.isLight) n.visible = false; });
           
-          // --- МАГИЯ ТУТ ---
+          // УМНЫЙ РАСЧЕТ ЦЕНТРА И МАСШТАБА
           const box = new THREE.Box3().setFromObject(obj);
           const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3()).length() || 1; // Длина диагонали
+          const size = box.getSize(new THREE.Vector3()).length() || 1;
 
-          // 1. Центрируем модель
           obj.position.sub(center);
-          
-          // 2. Принудительно масштабируем её до размера "3" (как мы делали в самом первом коде)
-          // Если модель была гигантской — она уменьшится. Если микроскопической — увеличится.
           const scale = 3 / size;
           obj.scale.setScalar(scale);
 
-          // Заворачиваем в группу для правильного вращения
           const group = new THREE.Group();
           group.add(obj);
 
           const model = { name: item.name, url: url, object: group };
           models.push(model);
           addToList(model);
-          
           if (!current) showModel(model);
           
           loadedCount++;
@@ -173,7 +155,7 @@
           console.error("Ошибка загрузки: " + item.file, err);
           const div = document.createElement('div');
           div.className = 'model-item';
-          div.innerHTML = `<div class="thumb" style="background:var(--danger)">!</div><div class="meta"><div class="name" style="color:var(--danger)">${item.name} (ошибка)</div></div>`;
+          div.innerHTML = `<div class="thumb" style="background:var(--danger)">!</div><div class="meta"><div class="name" style="color:var(--danger)">${item.name} (файл не найден)</div></div>`;
           listEl.appendChild(div);
           loadedCount++;
           if (loadedCount === MY_MODELS.length) overlay.classList.remove('show');
@@ -183,8 +165,6 @@
   }
 
   function focusOnModel(obj) {
-    // Так как мы принудительно сделали размер модели = 3, 
-    // камера просто отъезжает на фиксированное расстояние (например, 5)
     camera.position.set(5, 3.5, 5);
     controls.target.set(0, 0, 0);
     controls.update();
