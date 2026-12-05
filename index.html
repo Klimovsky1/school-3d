@@ -110,10 +110,9 @@
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
-  // СПИСОК МОДЕЛЕЙ (ВПИШИ ТОЧНОЕ ИМЯ НОВОГО ФАЙЛА)
   const MY_MODELS = [
     { file: "mataarchakh.glb", name: "Матаарчах" },
-    { file: "radio_new.glb", name: "Радиоприемник ВЭФ" } // <-- ПОМЕНЯЙ НА СВОЕ ИМЯ
+    { file: "radio_new.glb", name: "Радиоприемник ВЭФ" }
   ];
 
   const viewerEl = document.getElementById('viewer');
@@ -189,7 +188,6 @@
   rotateBtn.style.color = 'var(--muted)';
   rotateBtn.addEventListener('click', () => { autoRotate = !autoRotate; rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; });
 
-  // ФУНКЦИЯ ЗАГРУЗКИ МОДЕЛЕЙ (ПОДДЕРЖИВАЕТ НЕСКОЛЬКО)
   function loadAllModels() {
     listEl.innerHTML = ''; 
     if (MY_MODELS.length === 0) { overlay.classList.remove('show'); return; }
@@ -201,18 +199,27 @@
       loader.load(url, 
         (gltf) => {
           const obj = gltf.scene;
-          obj.traverse((child) => { if (child.isMesh && child.material.map) child.material.map.anisotropy = 1; });
-
+          
+          // --- МАГИЯ ЦЕНТРИРОВАНИЯ ---
+          // Оборачиваем модель в невидимую группу. 
+          // Это заставит Three.js игнорировать «кривой» центр из файла.
+          const wrapper = new THREE.Group();
+          wrapper.add(obj);
+          
+          // Вычисляем реальный размер и центр
           const box = new THREE.Box3().setFromObject(obj);
           const center = box.getCenter(new THREE.Vector3());
           const size = box.getSize(new THREE.Vector3()).length() || 1;
+          
+          // Сдвигаем внутреннюю модель так, чтобы её центр стал (0,0,0)
           obj.position.sub(center);
+          
+          // Масштабируем
           obj.scale.setScalar(2 / size);
 
-          const model = { name: item.name, url: url, object: obj };
+          const model = { name: item.name, url: url, object: wrapper };
           models.push(model);
 
-          // Создаем кнопку в списке
           const div = document.createElement('div');
           div.className = 'model-item';
           div.innerHTML = `<div class="thumb">📦</div><div class="meta"><div class="name">${model.name}</div></div>`;
@@ -221,7 +228,6 @@
           listEl.appendChild(div);
           countEl.textContent = models.length;
 
-          // Показываем первую модель по умолчанию
           if (!current && index === 0) {
             showModel(model);
           }
@@ -246,7 +252,7 @@
   function showModel(model) {
     if (current) scene.remove(current.object);
     current = model;
-    scene.add(model.object);
+    scene.add(model.object); // Добавляем обертку
     models.forEach(m => m.el.classList.toggle('active', m === model));
     resetToFirstCamera();
   }
@@ -315,7 +321,6 @@
     renderer.render(scene, camera);
   })();
 
-  // Запуск загрузки
   loadAllModels();
 </script>
 </body>
