@@ -84,7 +84,6 @@
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-  // ВПИШИ СЮДА ТОЧНЫЕ НАЗВАНИЯ СВОИХ ФАЙЛОВ ИЗ ПАПКИ MODELS
   const MY_MODELS = [
     { file: "mataarchakh.glb", name: "Матаарчах" },
     { file: "vef-spidola_1962.glb", name: "Радиоприемник ВЭФ" }
@@ -132,25 +131,41 @@
   function loadModels() {
     listEl.innerHTML = ''; 
     if (MY_MODELS.length === 0) { overlay.classList.remove('show'); return; }
-
     let loadedCount = 0;
 
     MY_MODELS.forEach(item => {
-      // Сайт берет файлы из папки models
       const url = 'models/' + item.file; 
-      
       loader.load(url, 
         (gltf) => {
           const obj = gltf.scene;
-          // Отключаем встроенные камеры и свет
-          obj.traverse(n => { if (n.isCamera || n.isLight) n.visible = false; });
           
-          // ПРИНУДИТЕЛЬНО ЦЕНТРИРУЕМ МОДЕЛЬ
-          const box = new THREE.Box3().setFromObject(obj);
-          const center = box.getCenter(new THREE.Vector3());
-          obj.position.sub(center); // Сдвигаем модель так, чтобы её центр был в нулях (0,0,0)
+          obj.traverse(n => { 
+            if (n.isCamera || n.isLight) n.visible = false; 
+          });
+          
+          // --- УМНЫЙ ЦЕНТР ---
+          // 1. Создаем временную группу, чтобы не сломать саму модель
+          const group = new THREE.Group();
+          group.add(obj);
+          
+          // 2. Считаем реальный размер ТОЛЬКО видимых объектов (мешей)
+          const box = new THREE.Box3();
+          obj.traverse(n => {
+            if (n.isMesh) {
+              const meshBox = new THREE.Box3().setFromObject(n);
+              box.union(meshBox);
+            }
+          });
 
-          const model = { name: item.name, url: url, object: obj };
+          // Если видимых мешей нет, берем вообще всё
+          if (box.isEmpty()) box.setFromObject(obj);
+
+          const center = box.getCenter(new THREE.Vector3());
+          
+          // 3. Сдвигаем группу так, чтобы центр был в нулях
+          group.position.sub(center);
+
+          const model = { name: item.name, url: url, object: group };
           models.push(model);
           addToList(model);
           
@@ -174,12 +189,13 @@
   }
 
   function focusOnModel(obj) {
+    // Считаем размер текущей группы
     const box = new THREE.Box3().setFromObject(obj);
     const size = box.getSize(new THREE.Vector3());
-    
-    // Так как мы сдвинули модель в центр (0,0,0), камера смотрит ровно в центр
     const maxSize = Math.max(size.x, size.y, size.z);
-    const distance = maxSize * 2.5; 
+    
+    // Если размер нулевой (модель пустая), ставим дистанцию по умолчанию
+    const distance = (maxSize > 0 ? maxSize : 5) * 2.5; 
 
     camera.position.set(distance, distance * 0.7, distance);
     controls.target.set(0, 0, 0);
@@ -215,12 +231,12 @@
 
   (function animate() {
     requestAnimationFrame(animate);
+    // Вращаем не саму модель, а контейнер, чтобы не сбить центр
     if (current && autoRotate) current.object.rotation.y += 0.005;
     controls.update();
     renderer.render(scene, camera);
   })();
 
-  // Запускаем загрузку
   loadModels();
 </script>
 </body>
