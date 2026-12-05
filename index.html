@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>МАОУ ХСОШ — 3D Модели</title>
 <style>
-  :root { --bg: #0f1115; --panel: #171a21; --panel-2: #1f242d; --border: #2a303b; --text: #e7ecf3; --muted: #8b95a7; --accent: #5b8cff; --accent-2: #7aa2ff; --danger: #ff5b6e; --radius: 12px; }
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1f242d;
+    --border: #2a303b; --text: #e7ecf3; --muted: #8b95a7;
+    --accent: #5b8cff; --accent-2: #7aa2ff; --danger: #ff5b6e;
+    --radius: 12px;
+  }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
   .app { display: flex; height: 100vh; }
@@ -14,6 +19,7 @@
   .logo .title-wrap { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
   .logo .dot { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #b28bff); box-shadow: 0 0 14px var(--accent); }
   .logo .subtitle { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; }
+  
   .model-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; transition: .15s; }
   .model-item:hover { border-color: var(--border); background: #252b36; }
   .model-item.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
@@ -21,6 +27,7 @@
   .model-item.active .thumb { background: linear-gradient(135deg, var(--accent), #b28bff); }
   .model-item .meta { min-width: 0; flex: 1; }
   .model-item .name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  
   .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
   .count { background: var(--panel-2); border-radius: 20px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
   .list { display: flex; flex-direction: column; gap: 8px; }
@@ -43,6 +50,7 @@
       <div class="title-wrap"><span class="dot"></span> МАОУ ХСОШ</div>
       <span class="subtitle">3D музей школы</span>
     </div>
+
     <div>
       <div class="section-label"><span>Экспонаты</span><span class="count" id="count">0</span></div>
       <div class="list" id="list">
@@ -76,12 +84,6 @@
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-  // ВПИСАНО ЖЕСТКО
-  const MY_MODELS = [
-    { file: "mataarchakh.glb", name: "Матаарчах" },
-    { file: "radio.glb", name: "Радиоприемник ВЭФ" }
-  ];
-
   const viewerEl = document.getElementById('viewer');
   const listEl = document.getElementById('list');
   const countEl = document.getElementById('count');
@@ -110,7 +112,6 @@
   scene.add(grid);
 
   const loader = new GLTFLoader();
-  let models = [];
   let current = null;
   let autoRotate = true;
 
@@ -119,68 +120,48 @@
   rotateBtn.style.color = 'var(--accent)';
   rotateBtn.addEventListener('click', () => { autoRotate = !autoRotate; rotateBtn.style.color = autoRotate ? 'var(--accent)' : 'var(--muted)'; });
 
-  function loadModels() {
-    listEl.innerHTML = ''; 
-    let loadedCount = 0;
+  // Загружаем ОДНУ модель
+  const url = 'models/mataarchakh.glb'; 
+  loader.load(url, 
+    (gltf) => {
+      const obj = gltf.scene;
+      
+      const box = new THREE.Box3().setFromObject(obj);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3()).length() || 1;
+      
+      obj.position.sub(center);
+      obj.scale.setScalar(3 / size);
 
-    MY_MODELS.forEach(item => {
-      const url = 'models/' + item.file; 
-      loader.load(url, 
-        (gltf) => {
-          const obj = gltf.scene;
-          
-          const box = new THREE.Box3().setFromObject(obj);
-          const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3()).length() || 1;
-          
-          obj.position.sub(center);
-          obj.scale.setScalar(3 / size);
+      current = { name: "Матаарчах", object: obj };
+      
+      // Добавляем в список
+      const div = document.createElement('div');
+      div.className = 'model-item active';
+      div.innerHTML = `<div class="thumb">📦</div><div class="meta"><div class="name">Матаарчах</div></div>`;
+      listEl.innerHTML = '';
+      listEl.appendChild(div);
+      countEl.textContent = '1';
 
-          const model = { name: item.name, url: url, object: obj };
-          models.push(model);
-          addToList(model);
-          if (!current) showModel(model);
-          
-          loadedCount++;
-          if (loadedCount === MY_MODELS.length) overlay.classList.remove('show');
-        },
-        undefined,
-        (err) => {
-          console.error("Ошибка: " + item.file, err);
-          const div = document.createElement('div');
-          div.className = 'model-item';
-          div.innerHTML = `<div class="thumb" style="background:var(--danger)">!</div><div class="meta"><div class="name" style="color:var(--danger)">${item.name} (нет файла)</div></div>`;
-          listEl.appendChild(div);
-          loadedCount++;
-          if (loadedCount === MY_MODELS.length) overlay.classList.remove('show');
-        }
-      );
-    });
-  }
+      // Показываем на сцене
+      scene.add(obj);
+      focusOnModel(obj);
+      
+      overlay.classList.remove('show');
+    },
+    undefined,
+    (err) => {
+      console.error("Ошибка загрузки", err);
+      listEl.innerHTML = '<div style="color:var(--danger); text-align:center;">Файл не найден</div>';
+      overlay.classList.remove('show');
+    }
+  );
 
   function focusOnModel(obj) {
-    // Ставим камеру на комфортное расстояние, чтобы модель влезала
+    // Идеальное расстояние для модели размером 3
     camera.position.set(6, 4, 6);
     controls.target.set(0, 0, 0);
     controls.update();
-  }
-
-  function addToList(model) {
-    const div = document.createElement('div');
-    div.className = 'model-item';
-    div.innerHTML = `<div class="thumb">📦</div><div class="meta"><div class="name" title="${model.name}">${model.name}</div></div>`;
-    div.addEventListener('click', () => showModel(model));
-    model.el = div;
-    listEl.appendChild(div);
-    countEl.textContent = models.length;
-  }
-
-  function showModel(model) {
-    if (current) scene.remove(current.object);
-    current = model;
-    scene.add(model.object);
-    models.forEach(m => m.el.classList.toggle('active', m === model));
-    focusOnModel(model.object);
   }
 
   function resize() {
@@ -198,8 +179,6 @@
     controls.update();
     renderer.render(scene, camera);
   })();
-
-  loadModels();
 </script>
 </body>
 </html>
