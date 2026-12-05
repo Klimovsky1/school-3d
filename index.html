@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -14,50 +15,31 @@
   html, body { margin: 0; height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
   .app { display: flex; height: 100vh; position: relative; }
   
-  .sidebar { 
-    width: 320px; flex-shrink: 0; background: var(--panel);
-    border-right: 1px solid var(--border);
-    display: flex; flex-direction: column; padding: 20px 18px; gap: 16px; overflow-y: auto;
-    transition: transform 0.3s ease; z-index: 20;
-  }
+  .sidebar { width: 320px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 18px; gap: 16px; overflow-y: auto; transition: transform 0.3s ease; z-index: 20; }
   .logo { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
   .logo .title-wrap { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
   .logo .dot { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #b28bff); box-shadow: 0 0 14px var(--accent); }
   .logo .subtitle { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; }
-  
   .model-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; transition: .15s; }
-  .model-item:hover { border-color: var(--border); background: #252b36; }
   .model-item.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
   .model-item .thumb { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2a303b, #3a4250); display: grid; place-items: center; font-size: 15px; }
   .model-item.active .thumb { background: linear-gradient(135deg, var(--accent), #b28bff); }
   .model-item .meta { min-width: 0; flex: 1; }
   .model-item .name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  
   .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
   .count { background: var(--panel-2); border-radius: 20px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
   .list { display: flex; flex-direction: column; gap: 8px; }
-  
   .viewer-wrap { flex: 1; position: relative; background: #0f1115; }
   #viewer { width: 100%; height: 100%; outline: none; }
-  
   .toolbar { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 5; flex-wrap: wrap; justify-content: flex-end; }
   .tool-btn { background: rgba(23,26,33,.85); border: 1px solid var(--border); color: var(--text); padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px); transition: .2s; }
   .tool-btn:hover, .tool-btn.active { border-color: var(--accent); color: var(--accent-2); background: rgba(91,140,255,.2); }
-  
   .hint { position: absolute; bottom: 14px; left: 16px; font-size: 12px; color: var(--muted); background: rgba(23,26,33,.7); padding: 6px 12px; border-radius: 8px; backdrop-filter: blur(8px); pointer-events: none; }
   .overlay { position: absolute; inset: 0; display: none; place-items: center; z-index: 10; background: rgba(15,17,21,.6); backdrop-filter: blur(4px); }
   .overlay.show { display: grid; }
   .spinner { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-
-  .mobile-menu-btn {
-    display: none; position: absolute; top: 16px; left: 16px; z-index: 30;
-    background: rgba(23,26,33,.85); border: 1px solid var(--border);
-    color: var(--text); width: 44px; height: 44px; border-radius: 10px;
-    font-size: 20px; cursor: pointer; backdrop-filter: blur(8px);
-    align-items: center; justify-content: center;
-  }
-
+  .mobile-menu-btn { display: none; position: absolute; top: 16px; left: 16px; z-index: 30; background: rgba(23,26,33,.85); border: 1px solid var(--border); color: var(--text); width: 44px; height: 44px; border-radius: 10px; font-size: 20px; cursor: pointer; backdrop-filter: blur(8px); align-items: center; justify-content: center; }
   @media (max-width: 768px) {
     .mobile-menu-btn { display: flex; }
     .sidebar { position: absolute; top: 0; left: 0; height: 100%; transform: translateX(-100%); box-shadow: 5px 0 20px rgba(0,0,0,0.5); }
@@ -112,7 +94,7 @@
 
   const MY_MODELS = [
     { file: "mataarchakh.glb", name: "Матаарчах" },
-    { file: "radio_new.glb", name: "Радиоприемник ВЭФ" }
+    { file: "radio_new.glb", name: "Радиоприемник ВЭФ" } 
   ];
 
   const viewerEl = document.getElementById('viewer');
@@ -200,21 +182,24 @@
         (gltf) => {
           const obj = gltf.scene;
           
-          // --- МАГИЯ ЦЕНТРИРОВАНИЯ ---
-          // Оборачиваем модель в невидимую группу. 
-          // Это заставит Three.js игнорировать «кривой» центр из файла.
-          const wrapper = new THREE.Group();
-          wrapper.add(obj);
-          
-          // Вычисляем реальный размер и центр
+          // 1. Принудительно обновляем матрицы (фикс улетания вниз)
+          obj.updateMatrixWorld(true);
+
+          // 2. Вычисляем реальный размер
           const box = new THREE.Box3().setFromObject(obj);
           const center = box.getCenter(new THREE.Vector3());
           const size = box.getSize(new THREE.Vector3()).length() || 1;
           
-          // Сдвигаем внутреннюю модель так, чтобы её центр стал (0,0,0)
-          obj.position.sub(center);
-          
-          // Масштабируем
+          // 3. Создаем контейнер
+          const wrapper = new THREE.Group();
+          wrapper.add(obj);
+
+          // 4. Сдвигаем модель ВНУТРИ контейнера
+          obj.position.x += (obj.position.x - center.x);
+          obj.position.y += (obj.position.y - center.y); // Тут магия для Y
+          obj.position.z += (obj.position.z - center.z);
+
+          // 5. Масштабируем
           obj.scale.setScalar(2 / size);
 
           const model = { name: item.name, url: url, object: wrapper };
@@ -252,7 +237,7 @@
   function showModel(model) {
     if (current) scene.remove(current.object);
     current = model;
-    scene.add(model.object); // Добавляем обертку
+    scene.add(model.object); 
     models.forEach(m => m.el.classList.toggle('active', m === model));
     resetToFirstCamera();
   }
